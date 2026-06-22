@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RAG with Amazon Bedrock Knowledge Bases - Performance Monitoring & Debugging</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.7;
+            color: #2d3748;
+            font-size: 1.05rem;
+            font-weight: 400;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .header h1 {
+            color: #2c3e50;
+            margin-bottom: 0.75rem;
+            font-size: 2.75rem;
+            font-weight: 800;
+            line-height: 1.2;
+            letter-spacing: -0.02em;
+            background: linear-gradient(45deg, #3498db, #9b59b6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .header .subtitle {
+            color: #5a6c7d;
+            font-size: 1.35rem;
+            margin-bottom: 1.5rem;
+            font-weight: 600;
+            line-height: 1.4;
+            letter-spacing: 0.01em;
+        }
+
+        .lab-info {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .info-card {
+            background: rgba(52, 152, 219, 0.1);
+            padding: 1rem;
+            border-radius: 10px;
+            border-left: 4px solid #3498db;
+        }
+
+        .info-card.lab-focus {
+            background: rgba(59, 130, 246, 0.1);
+            border-left: 4px solid #3b82f6;
+        }
+
+        .info-card.duration {
+            background: rgba(16, 185, 129, 0.1);
+            border-left: 4px solid #10b981;
+        }
+
+        .info-card.complexity {
+            background: rgba(245, 158, 11, 0.1);
+            border-left: 4px solid #f59e0b;
+        }
+
+        .info-card.status {
+            background: rgba(139, 92, 246, 0.1);
+            border-left: 4px solid #8b5cf6;
+        }
+
+        .info-card strong {
+            color: #2c3e50;
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 700;
+        }
+        
+        .info-card {
+            color: #2c3e50;
+        }
+
+        .content-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin-bottom: 2rem;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 15px;
+            padding: 2rem;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+        }
+
+        .card h2 {
+            color: #1a252f;
+            margin-bottom: 1.25rem;
+            font-size: 1.65rem;
+            font-weight: 700;
+            line-height: 1.3;
+            letter-spacing: -0.01em;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .icon {
+            width: 24px;
+            height: 24px;
+            background: linear-gradient(45deg, #3498db, #9b59b6);
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 0.875rem; /* Increased from 12px for accessibility */
+            font-weight: bold;
+        }
+
+        .objectives-list {
+            list-style: none;
+            margin: 1rem 0;
+        }
+
+        .objectives-list li {
+            padding: 0.5rem 0;
+            padding-left: 1.5rem;
+            position: relative;
+        }
+
+        .objectives-list li::before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            color: #27ae60;
+            font-weight: bold;
+        }
+
+        .architecture-section {
+            grid-column: 1 / -1;
+            text-align: center;
+        }
+
+        .architecture-images {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin: 2rem 0;
+        }
+
+        .architecture-image {
+            background: white;
+            border-radius: 10px;
+            padding: 1rem;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .architecture-image img {
+            width: 100%;
+            height: auto;
+            border-radius: 8px;
+        }
+
+        .architecture-image h3 {
+            margin-bottom: 1rem;
+            color: #1a252f;
+            font-weight: 600;
+        }
+
+        .services-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1rem;
+            margin: 1rem 0;
+        }
+
+        .service-card {
+            background: rgba(255, 255, 255, 0.95);
+            color: #1a202c;
+            border: 1px solid rgba(52, 152, 219, 0.2);
+            padding: 1rem;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .service-card:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+            border-color: rgba(52, 152, 219, 0.4);
+        }
+
+        .service-card h4 {
+            color: #2d3748;
+            margin-bottom: 0.75rem;
+            font-size: 1.25rem;
+            font-weight: 700;
+            line-height: 1.3;
+            letter-spacing: -0.005em;
+        }
+
+        .tasks-section {
+            grid-column: 1 / -1;
+        }
+
+        .task-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin: 1rem 0;
+        }
+
+        .task-card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 10px;
+            padding: 1.5rem;
+            border-left: 4px solid #e74c3c;
+            transition: transform 0.3s ease;
+        }
+
+        .task-card:hover {
+            transform: translateX(5px);
+        }
+
+        .task-card h4 {
+            color: #1a252f;
+            margin-bottom: 0.75rem;
+            font-weight: 700;
+            font-size: 1.2rem;
+            line-height: 1.4;
+            letter-spacing: -0.01em;
+        }
+
+        .task-card p {
+            color: #4a5568;
+            line-height: 1.7;
+            font-weight: 400;
+            font-size: 1rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .skills-showcase {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border-radius: 15px;
+            padding: 2rem;
+            margin-top: 2rem;
+        }
+
+        .skills-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .skill-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 1rem;
+            border-radius: 8px;
+            text-align: center;
+            transition: background 0.3s ease;
+        }
+
+        .skill-item:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .cta-section {
+            text-align: center;
+            margin-top: 2rem;
+            padding: 2rem;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+        }
+
+        .cta-button {
+            display: inline-block;
+            background: linear-gradient(45deg, #3498db, #9b59b6);
+            color: white;
+            padding: 1rem 2rem;
+            border-radius: 25px;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 1.05rem;
+            line-height: 1.2;
+            letter-spacing: 0.02em;
+            margin: 0.5rem;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .cta-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        @media (max-width: 768px) {
+            body {
+                font-size: 1rem;
+                line-height: 1.6;
+            }
+            
+            .content-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .architecture-images {
+                grid-template-columns: 1fr;
+            }
+            
+            .header h1 {
+                font-size: 2.25rem;
+                line-height: 1.1;
+                margin-bottom: 1rem;
+            }
+            
+            .header .subtitle {
+                font-size: 1.2rem;
+                line-height: 1.3;
+            }
+            
+            .card h2 {
+                font-size: 1.4rem;
+                line-height: 1.2;
+            }
+            
+            .service-card h4 {
+                font-size: 1.1rem;
+            }
+            
+            .task-card h4 {
+                font-size: 1.1rem;
+            }
+        }
+
+        .highlight {
+            background: linear-gradient(45deg, #f39c12, #e67e22);
+            color: white;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+
+        .success-indicator {
+            color: #27ae60;
+            font-weight: bold;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 2rem;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            margin-top: 2rem;
+            color: #1a252f;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <nav style="text-align: center; margin-bottom: 1rem;">
+            <a href="../home.html" class="cta-button">🏠 Back to Home</a>
+        </nav>
+        <header class="header">
+            <h1>🤖 RAG with Amazon Bedrock Knowledge Bases</h1>
+            <p class="subtitle">Retrieval-Augmented Generation Implementation Lab</p>
+            <div class="lab-info">
+                <div class="info-card lab-focus">
+                    <strong>Lab Focus:</strong>
+                    RAG Implementation
+                </div>
+                <div class="info-card duration">
+                    <strong>Duration:</strong>
+                    3 Hours
+                </div>
+                <div class="info-card complexity">
+                    <strong>Complexity:</strong>
+                    Advanced AI/ML
+                </div>
+                <div class="info-card status">
+                    <strong>Status:</strong>
+                    <span style="color: #f39c12; font-weight: bold;">🔄 In Progress</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="content-grid">
+            <div class="card">
+                <h2><span class="icon">🎯</span>Lab Objectives</h2>
+                <ul class="objectives-list">
+                    <li>Set up Amazon Bedrock Knowledge Bases</li>
+                    <li>Implement Retrieval-Augmented Generation (RAG)</li>
+                    <li>Configure vector embeddings and search</li>
+                    <li>Test Q&A system with knowledge retrieval</li>
+                    <li>Optimize response accuracy and relevance</li>
+                </ul>
+            </div>
+
+            <div class="card">
+                <h2><span class="icon">🛠️</span>Technologies Used</h2>
+                <div class="services-grid">
+                    <div class="service-card">
+                        <h4>Amazon Bedrock</h4>
+                        <p>Fully managed foundation model service</p>
+                    </div>
+                    <div class="service-card">
+                        <h4>Knowledge Bases</h4>
+                        <p>Vector database for document storage</p>
+                    </div>
+                    <div class="service-card">
+                        <h4>Embedding Models</h4>
+                        <p>Text-to-vector conversion for search</p>
+                    </div>
+                    <div class="service-card">
+                        <h4>Large Language Models</h4>
+                        <p>Generative AI for response creation</p>
+                    </div>
+                    <div class="service-card">
+                        <h4>Vector Search</h4>
+                        <p>Semantic similarity matching</p>
+                    </div>
+                    <div class="service-card">
+                        <h4>AWS Console</h4>
+                        <p>Service configuration and testing</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card architecture-section">
+                <h2><span class="icon">🏗️</span>RAG Architecture Flow</h2>
+                <p style="margin-bottom: 1rem;">
+                    <a href="https://github.com/mkaba214/myportfolio/tree/main/rag-bedrock-lab/screenshots" target="_blank" rel="noopener noreferrer" style="color: #3498db; text-decoration: none; font-weight: 600;">
+                        📁 View All Screenshots Directory
+                    </a> |
+                    <a href="https://github.com/mkaba214/myportfolio/tree/main/rag-bedrock-lab" target="_blank" rel="noopener noreferrer" style="color: #e74c3c; text-decoration: none; font-weight: 600;">
+                        📋 View Complete Lab Documentation
+                    </a> |
+                    <a href="https://github.com/mkaba214/myportfolio/tree/main/rag-bedrock-lab/code" target="_blank" rel="noopener noreferrer" style="color: #27ae60; text-decoration: none; font-weight: 600;">
+                        💻 View Source Code
+                    </a>
+                </p>
+                <div class="task-grid">
+                    <div class="task-card" style="grid-column: 1 / -1; text-align: center; padding: 2rem;">
+                        <img src="screenshots/kb-lab-flow.png" alt="RAG with Amazon Bedrock Knowledge Bases Architecture" style="width: 100%; max-width: 1000px; height: auto; border-radius: 12px; box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15); border: 2px solid rgba(52, 152, 219, 0.2);">
+                        <h4 style="margin-top: 1.5rem; color: #1a252f; font-weight: 700; font-size: 1.5rem;">Complete RAG Implementation Flow</h4>
+                        <p style="color: #5a6c7d; font-size: 1rem; margin-top: 1rem; line-height: 1.6;">
+                            End-to-end RAG architecture demonstrating document ingestion, vector embedding generation, knowledge base storage, semantic search, and contextual response generation using Amazon Bedrock foundation models and OpenSearch serverless vector database.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card tasks-section">
+                <h2><span class="icon">📋</span>Key Accomplishments</h2>
+                <div class="task-grid">
+                    <div class="task-card">
+                        <h4>🔧 Bedrock Setup</h4>
+                        <p>Configured Amazon Bedrock access, enabled foundation models, and set up proper IAM permissions</p>
+                    </div>
+                    <div class="task-card">
+                        <h4>📚 Knowledge Base Creation</h4>
+                        <p>Created vector database, configured embedding models, and set up document ingestion pipeline</p>
+                    </div>
+                    <div class="task-card">
+                        <h4>📄 Document Processing</h4>
+                        <p>Uploaded and processed various document formats, optimized chunking strategies for better retrieval</p>
+                    </div>
+                    <div class="task-card">
+                        <h4>🧠 RAG Implementation</h4>
+                        <p>Implemented end-to-end RAG pipeline with query processing, context retrieval, and response generation</p>
+                    </div>
+                    <div class="task-card">
+                        <h4>🔍 Query Testing</h4>
+                        <p>Tested various query types, evaluated response accuracy, and fine-tuned retrieval parameters</p>
+                    </div>
+                    <div class="task-card">
+                        <h4>⚡ Performance Optimization</h4>
+                        <p>Optimized vector search parameters, improved response relevance, and reduced latency</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card code-showcase">
+                <h2><span class="icon">💻</span>Implementation Code</h2>
+                <div class="task-grid">
+                    <div class="task-card">
+                        <h4>📄 rag_implementation.py</h4>
+                        <p>Complete RAG system implementation with vector search, context retrieval, and response generation using Amazon Bedrock Knowledge Bases</p>
+                        <div style="margin-top: 1rem;">
+                            <a href="https://github.com/mkaba214/myportfolio/blob/main/rag-bedrock-lab/code/rag_implementation.py" target="_blank" rel="noopener noreferrer" style="color: #27ae60; text-decoration: none; font-weight: 600;">
+                                🔗 View Full Implementation
+                            </a>
+                        </div>
+                    </div>
+                    <div class="task-card">
+                        <h4>🔍 retrieve-generate.py</h4>
+                        <p>Simple retrieve and generate script demonstrating basic RAG functionality with Knowledge Base ID and Foundation Model integration</p>
+                        <div style="margin-top: 1rem;">
+                            <a href="https://github.com/mkaba214/myportfolio/blob/main/rag-bedrock-lab/code/retrieve-generate.py" target="_blank" rel="noopener noreferrer" style="color: #27ae60; text-decoration: none; font-weight: 600;">
+                                🔗 View Script
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <div style="margin-top: 2rem; padding: 1.5rem; background: rgba(52, 152, 219, 0.1); border-radius: 10px; border-left: 4px solid #3498db;">
+                    <h4 style="color: #2980b9; margin-bottom: 1rem;">🛠️ Code Features</h4>
+                    <ul style="color: #5a6c7d; line-height: 1.8;">
+                        <li><strong>Production-ready:</strong> Comprehensive error handling, logging, and type hints</li>
+                        <li><strong>Modular design:</strong> Reusable classes and functions for different RAG components</li>
+                        <li><strong>AWS Integration:</strong> Boto3 SDK usage with proper IAM and service configuration</li>
+                        <li><strong>Query optimization:</strong> Advanced retrieval parameters and response filtering</li>
+                        <li><strong>Documentation:</strong> Detailed docstrings and implementation comments</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="card skills-showcase">
+                <h2>💡 Skills Demonstrated</h2>
+                <div class="skills-grid">
+                    <div class="skill-item">
+                        <h4>🤖 AI/ML Engineering</h4>
+                        <p>RAG system implementation</p>
+                    </div>
+                    <div class="skill-item">
+                        <h4>📊 Vector Databases</h4>
+                        <p>Semantic search optimization</p>
+                    </div>
+                    <div class="skill-item">
+                        <h4>☁️ AWS Services</h4>
+                        <p>Bedrock and AI services expertise</p>
+                    </div>
+                    <div class="skill-item">
+                        <h4>🔍 Information Retrieval</h4>
+                        <p>Document processing and indexing</p>
+                    </div>
+                    <div class="skill-item">
+                        <h4>💬 NLP</h4>
+                        <p>Language model integration</p>
+                    </div>
+                    <div class="skill-item">
+                        <h4>📈 System Optimization</h4>
+                        <p>Performance tuning and testing</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="cta-section">
+            <h2>🚀 Real-World Impact</h2>
+            <p>This lab demonstrates advanced AI/ML skills in building intelligent question-answering systems - crucial for modern enterprise applications. The hands-on experience with RAG showcases ability to:</p>
+            <br>
+            <p><span class="highlight">Build intelligent assistants</span> • <span class="highlight">Improve knowledge access</span> • <span class="highlight">Enhance customer experience</span> • <span class="highlight">Automate support</span></p>
+            <br>
+            <a href="../home.html" class="cta-button">
+                🏠 View Home
+            </a>
+        </div>
+    </div>
+
+    <script>
+        // Add smooth scrolling and interactive elements
+        document.addEventListener('DOMContentLoaded', function() {
+            // Animate cards on scroll
+            const cards = document.querySelectorAll('.card');
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.style.opacity = '1';
+                        entry.target.style.transform = 'translateY(0)';
+                    }
+                });
+            });
+
+            cards.forEach(card => {
+                card.style.opacity = '0';
+                card.style.transform = 'translateY(20px)';
+                card.style.transition = 'opacity 0.6s ease, transform 0.6s ease';
+                observer.observe(card);
+            });
+
+            // Add dynamic background effect
+            document.addEventListener('mousemove', (e) => {
+                const x = e.clientX / window.innerWidth;
+                const y = e.clientY / window.innerHeight;
+                
+                document.body.style.background = `linear-gradient(${x * 360}deg, #667eea ${y * 50}%, #764ba2 ${100 - y * 50}%)`;
+            });
+        });
+    </script>
+
+    <footer class="footer">
+        <p>&copy; 2025 Mohamed Adama Kaba. All rights reserved.</p>
+    </footer>
+</body>
+
+</html>
